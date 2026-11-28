@@ -33,6 +33,10 @@ about $3.2B.
 - **Label the note with the actual trading date** of the close you used
   (e.g. "Nov 27 close"), so a reader can tell a stale print from a
   current one.
+- **Weekends and holidays produce no new print.** On Sat 2026-11-28 all
+  four caps were unchanged from the Fri Nov 27 close. That is correct
+  behaviour — refresh the note label, don't invent a new number, and
+  don't treat "no change" as a failed run.
 
 ## Funding semantics
 
