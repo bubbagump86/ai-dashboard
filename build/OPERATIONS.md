@@ -37,6 +37,13 @@ about $3.2B.
   four caps were unchanged from the Fri Nov 27 close. That is correct
   behaviour — refresh the note label, don't invent a new number, and
   don't treat "no change" as a failed run.
+- **The refresh usually runs BEFORE the US close.** The cron fires in
+  the Shanghai morning, which is the previous US evening. On 2026-11-30
+  the quote pages were live intraday (ServiceNow $91.04 at 2:35 PM EST)
+  while the correct close was $90.99. **Always read the close from the
+  `/history/` page**, which gives the settled daily close, rather than
+  the summary page's "current" price. If the session is still open,
+  wait for 4:00 PM EST (21:00 UTC in winter) before reading.
 
 ## Funding semantics
 
