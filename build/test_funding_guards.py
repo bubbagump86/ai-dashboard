@@ -117,6 +117,37 @@ CLOSED_ROUND_CASES = [
 ]
 
 
+# 2026-12-02: a raise by someone else that merely landed in our feed was
+# credited to Periodic Labs (Jeff Dean is an ANGEL INVESTOR in Periodic
+# Labs, not its founder). The generic word 'labs' matched 'AI Scientist',
+# and the headline never named Periodic Labs at all. Two guards:
+#   (a) generic tokens ('labs', 'research') only match inside their full
+#       company phrase;
+#   (b) a funding headline must actually MENTION the tracked company.
+NO_MENTION_CASES = [
+    ('Periodic Labs', 'Ex-Google AI Scientist Jeff Dean Raises $1.2 Billion for Startup'),
+    ('A21 Labs', 'Ex-Google AI Scientist Jeff Dean Raises $1.2 Billion for Startup'),
+    ('Causal Labs', 'Ex-Google AI Scientist Jeff Dean Raises $1.2 Billion for Startup'),
+    ('Enigma AI Labs', 'Ex-Google AI Scientist Jeff Dean Raises $1.2 Billion for Startup'),
+    ('Thinking Machine Labs', 'Ex-Google AI Scientist Jeff Dean Raises $1.2 Billion for Startup'),
+    ('Microsoft Research Asia (MSRA)', 'Ex-Google AI Scientist Jeff Dean Raises $1.2 Billion for Startup'),
+    ('OpenMind Research Institute', 'Ex-Google AI Scientist Jeff Dean Raises $1.2 Billion for Startup'),
+    ('Periodic Labs', 'A new AI Labs Raises $500 Million for a robotics startup'),
+]
+
+# ...but a real raise that DOES name the company must still be detected,
+# including companies whose names contain a generic word.
+NAMED_MENTION_CASES = [
+    ('Periodic Labs', 'Periodic Labs Raises $300 Million Seed Round', 300e6),
+    ('A21 Labs', 'AI21 Labs Raises $100M Series B', 100e6),
+    ('Causal Labs', 'Causal Labs Raises $50M', 50e6),
+    ('Enigma AI Labs', 'Enigma AI Labs Raises $71 Million', 71e6),
+    ('Thinking Machine Labs', 'Thinking Machine Labs Raises $2 Billion at $12B Valuation', 2e9),
+    ('Microsoft Research Asia (MSRA)', 'Microsoft Research Asia (MSRA) Raises $100M', 100e6),
+    ('OpenMind Research Institute', 'OpenMind Research Institute Raises $60M', 60e6),
+]
+
+
 def main():
     failures = []
 
@@ -143,6 +174,32 @@ def main():
             print('        -> wrongly flagged as unclosed (regression!)')
             failures.append(('CLOSED', headline, 'wrongly flagged unclosed'))
 
+    print('=' * 72)
+    print('NO-MENTION CASES (headline never names the tracked company)')
+    print('=' * 72)
+    for comp, headline in NO_MENTION_CASES:
+        info = detect_funding_info(headline, comp)
+        if info is None:
+            print(f'  PASS  {comp:24s} {headline[:40]}')
+        else:
+            print(f'  FAIL  {comp:24s} {headline[:40]}')
+            print(f'        -> wrongly detected {info}')
+            failures.append(('NO-MENTION', headline, str(info)))
+
+    print()
+    print('=' * 72)
+    print('NAMED-MENTION CASES (real raises must still be detected)')
+    print('=' * 72)
+    for comp, headline, want_amt in NAMED_MENTION_CASES:
+        info = detect_funding_info(headline, comp)
+        got = (info or {}).get('amount_usd')
+        if got is not None and abs(got - want_amt) < 1:
+            print(f'  PASS  {comp:24s} amt=${got/1e6:.0f}M')
+        else:
+            print(f'  FAIL  {comp:24s} expected ${want_amt/1e6:.0f}M got {info}')
+            failures.append(('NAMED-MENTION', headline, str(info)))
+
+    print()
     print('=' * 72)
     print('REJECT CASES (guard must block)')
     print('=' * 72)
@@ -187,7 +244,10 @@ def main():
         for f in failures:
             print(f'  - {f[0]}: {f[1][:70]}')
         return 1
-    print(f'ALL {len(REJECT_CASES) + len(ACCEPT_CASES) + len(UNCLOSED_CASES) + len(CLOSED_ROUND_CASES)} CASES PASS')
+    total = (len(REJECT_CASES) + len(ACCEPT_CASES) + len(UNCLOSED_CASES)
+             + len(CLOSED_ROUND_CASES) + len(NO_MENTION_CASES)
+             + len(NAMED_MENTION_CASES))
+    print(f'ALL {total} CASES PASS')
     return 0
 
 

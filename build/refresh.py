@@ -388,6 +388,79 @@ def _company_token_variants(name):
     return sorted(toks)
 
 
+# Generic words that appear in many company names and match too easily in
+# unrelated headlines. A bare 'labs' matched 'Ex-Google AI Scientist Jeff
+# Dean Raises $1.2 Billion for Startup' and wrongly credited that raise to
+# Periodic Labs (2026-12-02). These tokens only count as a company mention
+# when the full multi-word phrase is present.
+_GENERIC_NAME_TOKENS = {
+    'labs', 'lab', 'research', 'ai', 'systems', 'model', 'models',
+    'institute', 'robotics', 'technologies', 'technology', 'intelligence',
+    'machine', 'deep', 'data', 'sciences', 'science', 'dynamics',
+}
+
+
+def _company_mention_patterns(name):
+    """Return regex patterns that identify `name` inside a headline.
+
+    Distinctive tokens (e.g. 'periodic', 'a21') match on their own.
+    Generic tokens (e.g. 'labs', 'research') only match as part of the
+    full company phrase, never as a standalone word.
+    """
+    if not name:
+        return []
+    n = name.lower()
+    variants = {n}
+    if '(' in n:
+        variants.add(n.split('(')[0].strip())
+    aliases = {
+        'zhipu ai': ['zhipu', 'z.ai'],
+        'data dog': ['datadog'],
+        'cognition ai': ['cognition'],
+        'advanced machine intelligence (ami)': ['advanced machine intelligence', 'ami labs'],
+        'openmind research institute': ['openmind'],
+        'preferred networks': ['preferred networks', 'pfn'],
+        'thinking machine labs': ['thinking machine labs', 'tml'],
+        'periodic labs': ['periodic labs', 'periodic'],
+        'sandboxaq': ['sandboxaq', 'sandbox aq'],
+        'mistral ai': ['mistral'],
+        'moonshot ai': ['moonshot'],
+        'minimax': ['minimax'],
+        'sakana ai': ['sakana'],
+        'enigma ai labs': ['enigma'],
+        'a21 labs': ['ai21'],
+        'google deepmind': ['deepmind', 'google deepmind'],
+        'microsoft research asia (msra)': ['microsoft research asia', 'msra'],
+        'cursor / anysphere': ['cursor', 'anysphere'],
+        'safe superintelligence': ['safe superintelligence'],
+        'xai': ['xai'],
+    }
+    for key, alts in aliases.items():
+        if n == key or n.startswith(key):
+            variants.update(alts)
+
+    distinctive = set()
+    generic = set()
+    phrases = set()
+    for v in variants:
+        words = [w for w in re.split(r'[^a-z0-9.]+', v) if len(w) >= 3]
+        if len(words) > 1:
+            phrases.add(' '.join(words))
+        for w in words:
+            if w in _GENERIC_NAME_TOKENS:
+                generic.add(w)
+            else:
+                distinctive.add(w)
+
+    pats = []
+    for w in sorted(distinctive):
+        pats.append(r'(?<![a-z0-9])' + re.escape(w) + r'(?![a-z0-9])')
+    # Generic-only tokens are only usable via their full phrase.
+    for ph in sorted(phrases):
+        pats.append(r'(?<![a-z0-9])' + re.escape(ph) + r'(?![a-z0-9])')
+    return pats
+
+
 def _money_belongs_to_someone_else(text, company_name):
     """True when the dollar figure in `text` clearly belongs to a party
     other than `company_name`.
@@ -402,10 +475,12 @@ def _money_belongs_to_someone_else(text, company_name):
     if not toks:
         return False
 
-    # Find where our company is mentioned.
+    # Find where our company is mentioned. Generic tokens ('labs',
+    # 'research') only count inside their full phrase — a bare 'labs'
+    # must never make an unrelated headline look like a company match.
     positions = []
-    for tok in toks:
-        for m in re.finditer(r'(?<![a-z0-9])' + re.escape(tok) + r'(?![a-z0-9])', t):
+    for pat in _company_mention_patterns(company_name):
+        for m in re.finditer(pat, t):
             positions.append(m.start())
     if not positions:
         return False
@@ -578,8 +653,18 @@ def detect_funding_info(text, company_name=None):
     """
     if not text:
         return None
-    if company_name and _money_belongs_to_someone_else(text, company_name):
-        return None
+    if company_name:
+        if _money_belongs_to_someone_else(text, company_name):
+            return None
+        # The headline must actually mention this company. A raise by
+        # someone else that merely sits in our feed is not our round.
+        # Production incident (2026-12-02): 'Ex-Google AI Scientist Jeff
+        # Dean Raises $1.2 Billion for Startup' was credited to Periodic
+        # Labs (Jeff Dean is an angel investor in it, not its founder).
+        t_l = text.lower()
+        pats = _company_mention_patterns(company_name)
+        if not pats or not any(re.search(pat, t_l) for pat in pats):
+            return None
     info = {}
     for pattern, kind in FUNDING_PATTERNS:
         m = pattern.search(text)

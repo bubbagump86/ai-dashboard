@@ -57,6 +57,8 @@ Guards live in `refresh.py` and are covered by `test_funding_guards.py`:
 |---|---|
 | `_money_belongs_to_someone_else()` | acquisition prices, merge/partner deals, third-party raises |
 | `is_unclosed_round_headline()` | "in talks", "seeks", "would raise", "pre-IPO price prediction" |
+| `_company_mention_patterns()` | generic name tokens ('labs', 'research') used standalone instead of inside the full company phrase |
+| company-mention requirement | funding headlines that never name the tracked company |
 
 `is_unclosed_round_headline()` has two important nuances:
 
@@ -109,3 +111,26 @@ as `⚠ N unclosed round(s) surfaced — headline funding NOT changed:`.
    (Cognition $48B, ElevenLabs $22B, Moonshot $35B, Periodic Labs $7.5B)
 5. After push, confirm the live `stats.json` `last_updated` matches
    today and the market caps match
+
+### Company-mention requirement (added 2026-12-02)
+
+A funding headline must actually NAME the tracked company. Production
+incident: 'Ex-Google AI Scientist Jeff Dean Raises $1.2 Billion for
+Startup' was credited to Periodic Labs ($300M -> $1.2B). Jeff Dean is
+an angel investor IN Periodic Labs, not its founder, and the headline
+never mentioned Periodic Labs at all.
+
+Two guards fix this:
+
+1. `_company_token_variants()` splits a name into words, so 'Periodic
+   Labs' produced the bare token 'labs', which matched 'AI Scientist'.
+   `_company_mention_patterns()` now treats generic words (labs,
+   research, ai, systems, ...) as matching ONLY inside the full company
+   phrase. Distinctive tokens (periodic, a21) still match alone.
+2. `detect_funding_info()` returns None when the headline contains no
+   company mention at all.
+
+Affected companies with generic name tokens: A21 Labs, Advanced
+Machine Intelligence (AMI), Causal Labs, Enigma AI Labs, Microsoft
+Research Asia (MSRA), OpenMind Research Institute, Periodic Labs,
+Thinking Machine Labs.
