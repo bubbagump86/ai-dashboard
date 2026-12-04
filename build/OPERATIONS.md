@@ -134,3 +134,32 @@ Affected companies with generic name tokens: A21 Labs, Advanced
 Machine Intelligence (AMI), Causal Labs, Enigma AI Labs, Microsoft
 Research Asia (MSRA), OpenMind Research Institute, Periodic Labs,
 Thinking Machine Labs.
+
+### Stale intraday snapshots on the quote pages (2026-12-04)
+
+The `/history/` and summary pages on stockanalysis.com can serve a
+MID-SESSION snapshot even after the close. On 2026-12-04 the Dec 4
+rows were stamped '3:08 PM EST - Market open' (2:57-3:31 PM on the
+other tickers) while the actual clock was 18:02 ET - an hour past
+the 4:00 PM close. The intraday values were wrong:
+
+| Ticker | stale intraday | settled close (Yahoo 4:00 PM) |
+|---|---|---|
+| NOW | $85.29 | $84.46 |
+| SNOW | $291.08 | $293.19 |
+| DDOG | $182.83 | $186.54 |
+| AVPT | $18.76 | $18.73 |
+
+Using the intraday numbers would have understated ServiceNow by
+~$860M and DataDog by ~$1.3B.
+
+RULES:
+
+1. Always read the page's own quote timestamp / market-status stamp.
+   If it says 'Market open', the last row is NOT a close.
+2. Cross-check the settled close against a second source reporting an
+   explicit 'At close: 4:00 PM ET' price (Yahoo Finance quote pages
+   work well: ask for 'At close' and after-hours separately).
+3. A close for day N is only final once the NEXT session's data has
+   appeared on the history page. (Dec 2's closes were revised upward
+   after settlement - see the 2026-12-03 run.)
