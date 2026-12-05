@@ -135,6 +135,30 @@ NO_MENTION_CASES = [
     ('Periodic Labs', 'A new AI Labs Raises $500 Million for a robotics startup'),
 ]
 
+# 2026-12-05: a THIRD PARTY raise was credited to our companies.
+# 'Daily Digest: S.F. AI startup Baseten raises $3 billion, Anthropic,
+# OpenAI face EU probes' was read as a $3B raise by Anthropic and
+# OpenAI. The old third-party rule required a participant marker
+# ('signs', 'and ', ...) between the raise verb and our name; this
+# headline used a bare comma list, so the guard let it through. The
+# 10% threshold hid it only because both companies already had much
+# larger rounds - a smaller tracked company would have been corrupted.
+THIRD_PARTY_BARE_LIST_CASES = [
+    ('Anthropic', 'Daily Digest: S.F. AI startup Baseten raises $3 billion, Anthropic, OpenAI face EU probes'),
+    ('OpenAI', 'Daily Digest: S.F. AI startup Baseten raises $3 billion, Anthropic, OpenAI face EU probes'),
+    ('Cohere', 'HIVE Digital secures $129 million loan to build Cohere AI cluster'),
+    ('Cohere', 'HIVE Digital Technologies secures $129 million loan for Cohere AI cluster - Yahoo Finance'),
+]
+
+# ...but our OWN raise must still be detected, including when the
+# headline mentions other companies alongside us.
+OWN_RAISE_WITH_OTHERS_CASES = [
+    ('Anthropic', 'Anthropic raises $3 billion at $10 billion valuation', 3e9),
+    ('OpenAI', 'OpenAI raises $3 billion at $10 billion valuation', 3e9),
+    ('Cognition AI', 'Cognition AI raises $3B at $78B valuation', 3e9),
+    ('Mistral AI', 'Mistral AI secures $600 million in new funding round', 600e6),
+]
+
 # ...but a real raise that DOES name the company must still be detected,
 # including companies whose names contain a generic word.
 NAMED_MENTION_CASES = [
@@ -201,6 +225,32 @@ def main():
 
     print()
     print('=' * 72)
+    print('THIRD-PARTY BARE-LIST CASES (someone else raised the money)')
+    print('=' * 72)
+    for comp, headline in THIRD_PARTY_BARE_LIST_CASES:
+        info = detect_funding_info(headline, comp)
+        if info is None:
+            print(f'  PASS  {comp:24s} {headline[:40]}')
+        else:
+            print(f'  FAIL  {comp:24s} {headline[:40]}')
+            print(f'        -> wrongly detected {info}')
+            failures.append(('THIRD-PARTY', headline, str(info)))
+
+    print()
+    print('=' * 72)
+    print('OWN-RAISE-WITH-OTHERS CASES (our raise must still be detected)')
+    print('=' * 72)
+    for comp, headline, want_amt in OWN_RAISE_WITH_OTHERS_CASES:
+        info = detect_funding_info(headline, comp)
+        got = (info or {}).get('amount_usd')
+        if got is not None and abs(got - want_amt) < 1:
+            print(f'  PASS  {comp:24s} amt=${got/1e6:.0f}M')
+        else:
+            print(f'  FAIL  {comp:24s} expected ${want_amt/1e6:.0f}M got {info}')
+            failures.append(('OWN-RAISE', headline, str(info)))
+
+    print()
+    print('=' * 72)
     print('REJECT CASES (guard must block)')
     print('=' * 72)
     for comp, headline in REJECT_CASES:
@@ -246,6 +296,8 @@ def main():
         return 1
     total = (len(REJECT_CASES) + len(ACCEPT_CASES) + len(UNCLOSED_CASES)
              + len(CLOSED_ROUND_CASES) + len(NO_MENTION_CASES)
+             + len(THIRD_PARTY_BARE_LIST_CASES)
+             + len(OWN_RAISE_WITH_OTHERS_CASES)
              + len(NAMED_MENTION_CASES))
     print(f'ALL {total} CASES PASS')
     return 0

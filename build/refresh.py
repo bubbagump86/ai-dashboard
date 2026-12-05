@@ -541,13 +541,23 @@ def _money_belongs_to_someone_else(text, company_name):
         our_toks = set(toks)
         if any(rt in our_toks for rt in raiser_toks):
             continue
-        # Otherwise the money belongs to a third party. Our company must
-        # appear somewhere as a participant (after the raise verb) for the
-        # headline to even mention it — and then it isn't our money.
+        # Otherwise the money belongs to a third party. If our company
+        # appears AFTER the raise verb, it is a bystander in someone
+        # else's round, and the amount is not ours.
+        #
+        # Production incident (2026-12-05): 'Daily Digest: S.F. AI startup
+        # Baseten raises $3 billion, Anthropic, OpenAI face EU probes'
+        # was read as a $3B raise by Anthropic and OpenAI. The old rule
+        # demanded a participant marker ('signs', 'and ', ...) between
+        # the raise verb and our name; this headline used a bare comma
+        # list, so the guard let it through. The 10% threshold hid it
+        # only because Anthropic/OpenAI already had much larger rounds.
+        if any(p > idx for p in positions):
+            return True
         participant_markers = [
             'signs', 'signing', 'partners', 'partner with', 'partners with',
             'teams with', 'teams up', 'users', 'customers', 'client',
-            'partners with', 'and ', ' along with', 'partners with',
+            'and ', ' along with',
             'to audit', 'to build', 'to use', 'onboards',
         ]
         for pm in participant_markers:

@@ -163,3 +163,19 @@ RULES:
 3. A close for day N is only final once the NEXT session's data has
    appeared on the history page. (Dec 2's closes were revised upward
    after settlement - see the 2026-12-03 run.)
+
+### Third-party raise: no participant marker required (2026-12-05)
+
+'Daily Digest: S.F. AI startup Baseten raises $3 billion, Anthropic,
+OpenAI face EU probes' was read as a $3B raise by Anthropic AND
+OpenAI. The guard correctly identified 'Baseten' as the raiser and
+correctly knew it was not us - but then required a participant marker
+('signs', 'and ', ...) between the raise verb and our name before
+bailing. This headline used a bare comma list, so it slipped through.
+
+The 10% threshold masked it (both companies already had far larger
+rounds), but a smaller tracked company would have been corrupted.
+
+RULE: if the raiser is definitively a different company and our
+company appears ANYWHERE after the raise verb, the money is not ours.
+No participant marker needed.
