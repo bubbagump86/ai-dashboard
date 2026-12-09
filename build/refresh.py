@@ -43,6 +43,9 @@ GNEWS_ZH = 'https://news.google.com/rss/search?q={q}&hl=zh-CN&gl=CN&ceid=CN:zh-H
 KR36_FEED = 'https://36kr.com/feed'
 QBITAI_FEED = 'https://www.qbitai.com/feed'
 TECHCRUNCH_FEED = 'https://techcrunch.com/feed'
+# Fallback when Google News 429-throttles. Bing News RSS accepts a query
+# and returns the same wire stories, so coverage survives the throttle.
+BING_NEWS_RSS = 'https://www.bing.com/news/search?q={q}&format=RSS'
 SEC_EDGAR_SEARCH = 'https://efts.sec.gov/LATEST/search-index?q={q}&dateRange=custom&startdt={start}&enddt={end}&forms=8-K,10-K,10-Q,20-F'
 USER_AGENT = 'Mozilla/5.0 (compatible; AI-Intel-Dashboard/1.0; +mailto:maxieliu07@gmail.com)'
 
@@ -135,6 +138,12 @@ def fetch_feed(url, label=''):
         req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
         with urllib.request.urlopen(req, timeout=5) as resp:
             xml_text = resp.read().decode('utf-8', errors='replace')
+        # A feed that answers with an HTML page (bot-check / WAF challenge)
+        # is not parseable XML and would raise a confusing error. Detect
+        # it up front and report it as what it is.
+        head = xml_text.lstrip()[:200].lower()
+        if head.startswith('<!doctype html') or head.startswith('<html'):
+            raise ValueError('server returned an HTML page, not a feed')
         root = ET.fromstring(xml_text)
         items = []
         for item in root.findall('.//item')[:60]:  # cap
@@ -166,6 +175,18 @@ def fetch_google_news(query, lang='en'):
     else:
         url = GOOGLE_NEWS.format(q=urllib.parse.quote(query), hl='en-US')
     return fetch_feed(url, label=f'Google News ({lang})')
+
+
+def fetch_bing_news(query, lang='en'):
+    """Bing News RSS for a query - FALLBACK when Google News 429s.
+
+    Google News throttles us repeatedly (it auto-disables after 3
+    consecutive failures), which silently cost a third of the feed on
+    2026-12-07. Bing News RSS serves the same wire stories, so we use
+    it as a second source when Google News is unavailable.
+    """
+    url = BING_NEWS_RSS.format(q=urllib.parse.quote(query))
+    return fetch_feed(url, label='Bing News')
 
 
 def fetch_techcrunch():
@@ -800,6 +821,22 @@ def find_news_for_company(company, queries, use_chinese=False):
             if not any_success:
                 print(f'  ℹ Google News is down (503/timeout); skipping for the rest of this run', file=sys.stderr)
                 _FEED_CACHE['__google_news_disabled__'] = True
+
+    # 1b) Bing News RSS - FALLBACK when Google News is throttled down.
+    # Google News 429s constantly and auto-disables after 3 consecutive
+    # failures, which silently costs us a third of the feed (2026-12-07,
+    # 2026-12-09). Bing serves the same wire stories, so we fall back
+    # to it rather than losing the day.
+    if not google_news_enabled and queries:
+        for q in queries:
+            for entry in fetch_bing_news(q, lang='en'):
+                if matches_company(entry['title'], company, queries):
+                    add({
+                        'date': parse_pub_date(entry['pubDate']),
+                        'headline': entry['title'],
+                        'summary': entry['title'],
+                        'source': entry['link'],
+                    })
 
     # 2) Google News (Chinese) - for companies covered in Chinese press
     if use_chinese:

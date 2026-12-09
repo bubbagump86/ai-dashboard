@@ -179,3 +179,25 @@ rounds), but a smaller tracked company would have been corrupted.
 RULE: if the raiser is definitively a different company and our
 company appears ANYWHERE after the raise verb, the money is not ours.
 No participant marker needed.
+
+### Feed fallbacks (2026-12-09)
+
+Google News 429s repeatedly and auto-disables after 3 consecutive
+failures. On 2026-12-07 that cost a third of the feed; on
+2026-12-09 both the en and zh feeds failed and only 4 of 40
+companies picked up news.
+
+1. BING NEWS RSS IS NOW A FALLBACK. When Google News is disabled
+   for the run, `fetch_bing_news()` is used instead. Bing serves the
+   same wire stories. With the fallback, the 2026-12-09 run went from
+   4 companies / ~4 items to 32 companies / 69 items.
+
+2. 36kr IS SERVING A WAF CHALLENGE, NOT RSS. The feed URL returns an
+   HTML page containing `__waf_verification_challenge` and obfuscated
+   JS. Every 36kr path (feed, feed-newsflash, api) and every User-Agent
+   returns the same page, so the block is IP/region-based, not a header
+   problem - it cannot be worked around from here. `fetch_feed()` now
+   detects an HTML response up front and reports
+   'server returned an HTML page, not a feed' instead of a confusing
+   'not well-formed (invalid token): line 10, column 168'. The Chinese
+   feed therefore relies on qbitai plus Google News zh.
