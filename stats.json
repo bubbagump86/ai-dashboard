@@ -1,14 +1,14 @@
 {
-  "last_updated": "2026-12-09T23:03:27+00:00",
-  "as_of_date": "2026-12-09",
+  "last_updated": "2026-12-10T23:04:59+00:00",
+  "as_of_date": "2026-12-10",
   "companies_tracked": 40,
   "categories": 10,
   "news_items": 363,
   "capital_raised": {
-    "total_usd": 243981600000,
+    "total_usd": 247861600000,
     "disclosed_count": 36,
     "total_count": 40,
-    "latest_round_total_usd": 261727800000,
+    "latest_round_total_usd": 263607800000,
     "latest_round_count": 34,
     "note": "sum of funding.total_raised_usd (lifetime)"
   },
@@ -19,10 +19,10 @@
     "note": "sum of arr_usd; only disclosed companies included"
   },
   "combined_valuation": {
-    "total_usd": 2836795019200,
-    "private_post_money_usd": 2576030000000,
+    "total_usd": 2835512917200,
+    "private_post_money_usd": 2587420000000,
     "private_count": 24,
-    "public_market_cap_usd": 260765019200,
+    "public_market_cap_usd": 248092917200,
     "public_count": 4,
     "note": "private = post_money_valuation_usd; public = current_market_cap_usd"
   }

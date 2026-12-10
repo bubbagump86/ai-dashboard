@@ -265,7 +265,7 @@ def parse_pub_date(s):
 FUNDING_PATTERNS = [
     # "raises / raised / raises / secures / closes / nabs / lands / targets / eyes / bags"
     # (uses $X bn/m OR $X billion/million)
-    (re.compile(r'(?:raise|raised|raises|secures|closes|nabs|lands|bags|raises?)\s*\$\s*([\d.]+)\s*(billion|million|bn|b|m)\b', re.I), 'amount'),
+    (re.compile(r'(?:raise|raised|raises|secures|closes|nabs|lands|bags|raises?)\s*(\$|EUR|GBP|\u20ac|\u00a3)?\s*([\d.]+)\s*(billion|million|bn|b|m|euros?|pounds?)\b', re.I), 'amount'),
     # "$X billion/million raises" - amount before verb (tight gap, no 'valuation' in between)
     (re.compile(r'\$\s*([\d.]+)\s*(billion|million|bn|b|m)\b(?![^.]*\bvaluation\b)\s+(?:to|of|for|in|on)?\s*(?:a|an|the)?\s*(?:new\s+)?(raise|raised|raises|funding|round|investment|extension)\b', re.I), 'amount'),
     # "$300M Seed Round" / "$500M Series D" - amount followed by a round
@@ -276,7 +276,7 @@ FUNDING_PATTERNS = [
         r'(?:pre[-\s]?seed|seed|series\s+[a-h])\b',
         re.I), 'amount'),
     # "valuation of/at/reaches/hits/targets $X billion" or "$X billion valuation"
-    (re.compile(r'(?:valuation|valued)\s*(?:of|at|reaches|hits|targets|to)?\s*\$\s*([\d.]+)\s*(billion|million|bn|b|m)\b', re.I), 'valuation'),
+    (re.compile(r'(?:valuation|valued)\s*(?:of|at|reaches|hits|targets|to)?\s*(\$|EUR|GBP|\u20ac|\u00a3)?\s*([\d.]+)\s*(billion|million|bn|b|m|euros?|pounds?)\b', re.I), 'valuation'),
     # "eyes / targets $X billion/million valuation"
     (re.compile(r'(?:eyes|targets|in\s+talks\s+on(?:\s+a)?)\s*\$\s*([\d.]+)\s*(billion|million|bn|b|m)\b', re.I), 'valuation'),
     # "$X billion valuation" (valuation AFTER the amount)
@@ -315,13 +315,43 @@ FUNDING_PATTERNS = [
 ]
 
 
-def parse_money_to_usd(num_str, unit):
-    """Convert '500 million' / '2.5 billion' to USD integer."""
+# FX rates for non-USD round sizes. A euro/sterling round is reported in
+# its own currency, but the dashboard stores USD. Rates are approximate
+# and used only for rounds the detector reads out of a headline.
+_FX_TO_USD = {
+    'euro': 1.16,      # EUR -> USD
+    'euros': 1.16,
+    'pound': 1.35,     # GBP -> USD
+    'pounds': 1.35,
+}
+
+
+def parse_money_to_usd(num_str, unit, currency=None):
+    """Convert '500 million' / '2.5 billion' to USD integer.
+
+    Euro and sterling unit words ('3 billion euros') are converted at an
+    approximate FX rate. Currency SYMBOLS (EUR/GBP) are handled by the
+    regex layer, which strips them before we get here - a bare 'B' with
+    no symbol is treated as USD.
+    """
     try:
         n = float(num_str)
     except (ValueError, TypeError):
         return None
     unit_l = (unit or '').lower()
+    cur = (currency or '').strip().lower()
+    # The currency SYMBOL wins over the unit word: 'EUR 3B' is euros
+    # even though the unit word is only 'B'.
+    sym_fx = {'eur': 1.16, 'gbp': 1.35, '€': 1.16, '£': 1.35}
+    fx = sym_fx.get(cur)
+    if fx is None:
+        fx = _FX_TO_USD.get(unit_l)
+    if fx is not None:
+        if unit_l in ('million', 'm'):
+            return int(n * 1_000_000 * fx)
+        if unit_l in ('trillion', 'tn', 't'):
+            return int(n * 1_000_000_000_000 * fx)
+        return int(n * 1_000_000_000 * fx)
     if unit_l in ('trillion', 'tn', 't'):
         return int(n * 1_000_000_000_000)
     if unit_l in ('billion', 'bn', 'b'):
@@ -701,7 +731,13 @@ def detect_funding_info(text, company_name=None):
         m = pattern.search(text)
         if m:
             if kind in ('amount', 'valuation'):
-                usd = parse_money_to_usd(m.group(1), m.group(2))
+                # Some patterns capture a currency token as group 1
+                # (num, unit); others do not (num, unit). Inspect the
+                # pattern's own group count rather than assuming.
+                if m.re.groups == 3:
+                    usd = parse_money_to_usd(m.group(2), m.group(3), m.group(1))
+                else:
+                    usd = parse_money_to_usd(m.group(1), m.group(2))
                 if usd:
                     info['amount_usd' if kind == 'amount' else 'valuation_usd'] = usd
             elif kind == 'amount_and_valuation':

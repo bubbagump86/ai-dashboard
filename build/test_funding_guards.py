@@ -159,6 +159,24 @@ OWN_RAISE_WITH_OTHERS_CASES = [
     ('Mistral AI', 'Mistral AI secures $600 million in new funding round', 600e6),
 ]
 
+# 2026-12-10: euro-denominated rounds were STRUCTURALLY INVISIBLE. Every
+# amount/valuation regex required a literal '$', so "Mistral AI Raises EUR
+# 3B" and "3 billion euros" matched nothing at all. Mistral's real
+# Sept 8, 2026 Series D (EUR 3B at >EUR 21B, led by Samsung) had been
+# missing from the dashboard for three months. The currency symbol is
+# now captured and converted at an approximate FX rate.
+EUR_ROUND_CASES = [
+    ('Mistral AI', 'Mistral AI Raises EUR 3B at EUR 21B post-money valuation', 3.48e9),
+    ('Mistral AI', 'Mistral AI raises EUR 3B Series D', 3.48e9),
+    ('Deepgram', 'Deepgram raises EUR 100M Series B', 116e6),
+]
+
+# ...but a euro amount must never be read as a dollar amount.
+EUR_NOT_DOLLAR_CASES = [
+    ('Mistral AI', 'Mistral AI Raises EUR 3B at EUR 21B post-money valuation', 3.0e9),
+    ('Deepgram', 'Deepgram raises EUR 100M Series B', 100e6),
+]
+
 # ...but a real raise that DOES name the company must still be detected,
 # including companies whose names contain a generic word.
 NAMED_MENTION_CASES = [
@@ -251,6 +269,32 @@ def main():
 
     print()
     print('=' * 72)
+    print('EUR ROUND CASES (non-USD rounds must be detected)')
+    print('=' * 72)
+    for comp, headline, want_amt in EUR_ROUND_CASES:
+        info = detect_funding_info(headline, comp)
+        got = (info or {}).get('amount_usd')
+        if got is not None and abs(got - want_amt) < 5e6:
+            print(f'  PASS  {comp:24s} amt=${got/1e9:.2f}B')
+        else:
+            print(f'  FAIL  {comp:24s} expected ~${want_amt/1e9:.2f}B got {info}')
+            failures.append(('EUR', headline, str(info)))
+
+    print()
+    print('=' * 72)
+    print('EUR-NOT-DOLLAR CASES (euro must not be read as dollars)')
+    print('=' * 72)
+    for comp, headline, wrong_amt in EUR_NOT_DOLLAR_CASES:
+        info = detect_funding_info(headline, comp)
+        got = (info or {}).get('amount_usd')
+        if got is not None and abs(got - wrong_amt) < 5e6:
+            print(f'  FAIL  {comp:24s} euro read as ${got/1e9:.2f}B (no FX applied)')
+            failures.append(('EUR-NO-FX', headline, str(info)))
+        else:
+            print(f'  PASS  {comp:24s} converted correctly')
+
+    print()
+    print('=' * 72)
     print('REJECT CASES (guard must block)')
     print('=' * 72)
     for comp, headline in REJECT_CASES:
@@ -297,6 +341,7 @@ def main():
     total = (len(REJECT_CASES) + len(ACCEPT_CASES) + len(UNCLOSED_CASES)
              + len(CLOSED_ROUND_CASES) + len(NO_MENTION_CASES)
              + len(THIRD_PARTY_BARE_LIST_CASES)
+             + len(EUR_ROUND_CASES) + len(EUR_NOT_DOLLAR_CASES)
              + len(OWN_RAISE_WITH_OTHERS_CASES)
              + len(NAMED_MENTION_CASES))
     print(f'ALL {total} CASES PASS')

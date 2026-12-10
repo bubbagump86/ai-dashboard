@@ -201,3 +201,29 @@ companies picked up news.
    'server returned an HTML page, not a feed' instead of a confusing
    'not well-formed (invalid token): line 10, column 168'. The Chinese
    feed therefore relies on qbitai plus Google News zh.
+### Non-USD rounds were structurally invisible (2026-12-10)
+
+Every amount/valuation regex required a literal `$`. A euro- or
+sterling-denominated round matched NOTHING:
+
+- 'Mistral AI Raises EUR 3B at EUR 21B' -> no match
+- 'Mistral AI raises 3 billion euros' -> no match
+
+Consequence: Mistral's real Series D - EUR 3B (about $3.58B) at a
+post-money above EUR 21B (about $24.39B), announced Sept 8, 2026, led
+by Samsung Electronics - had been MISSING from the dashboard for
+three months. The dashboard still showed the Sept 2025 Series C
+($1.7B at $13B).
+
+FIX: the currency token is now captured ($, EUR, GBP, EUR-sign,
+GBP-sign) and converted at an approximate FX rate (EUR 1.16,
+GBP 1.35). Patterns capture the currency as an extra group, so the
+detector inspects each pattern's group count rather than assuming a
+fixed layout.
+
+NOTE ON DATES: a headline can be a late write-up of an OLD round.
+'Mistral AI Raises EUR 3B' appeared dated Dec 7, 2026 (Channel
+Insider) but the round closed Sept 8, 2026 (TechCrunch, 7:17 AM PDT
+September 8, 2026). Always verify the ANNOUNCEMENT date against the
+primary source before setting `funding.date` - the write-up date is
+not the round date.
