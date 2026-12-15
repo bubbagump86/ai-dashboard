@@ -154,6 +154,11 @@ THIRD_PARTY_BARE_LIST_CASES = [
 # headline mentions other companies alongside us.
 OWN_RAISE_WITH_OTHERS_CASES = [
     ('Anthropic', 'Anthropic raises $3 billion at $10 billion valuation', 3e9),
+    # 2026-12-15: the round-name regex captured 'Series E funding' from
+    # the phrase 'in Series E funding round', overwriting the canonical
+    # 'Series E' label on Cognition AI. The round NAME must be normalised
+    # to 'Series X' regardless of the surrounding words.
+    ('Cognition AI', 'Cognition AI raises $2B at $48B valuation in Series E funding round (NVDA:NASDAQ) - Seeking Alpha', 2e9),
     ('OpenAI', 'OpenAI raises $3 billion at $10 billion valuation', 3e9),
     ('Cognition AI', 'Cognition AI raises $3B at $78B valuation', 3e9),
     ('Mistral AI', 'Mistral AI secures $600 million in new funding round', 600e6),

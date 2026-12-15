@@ -309,7 +309,7 @@ FUNDING_PATTERNS = [
         r'(?:a\s+|an\s+)?\$\s*([\d.]+)\s*(trillion|billion|million)\b[^.]{0,20}?\bvaluation\b',
         re.I), 'amount_and_valuation'),
     # Series letters
-    (re.compile(r'\b(Series\s+[A-H](?:\s+round|\s+funding|\s+extension)?)\b', re.I), 'round'),
+    (re.compile(r'\b(Series\s+[A-H])\b', re.I), 'round'),
     # Pre-seed / Seed
     (re.compile(r'\b(pre[-\s]?seed|seed)\s+(?:round|funding|raise|extension)\b', re.I), 'round'),
 ]

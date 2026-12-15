@@ -227,3 +227,14 @@ Insider) but the round closed Sept 8, 2026 (TechCrunch, 7:17 AM PDT
 September 8, 2026). Always verify the ANNOUNCEMENT date against the
 primary source before setting `funding.date` - the write-up date is
 not the round date.
+
+### Round-name label must be canonical (2026-12-15)
+
+The round-name regex captured the full phrase, so 'in Series E funding
+round' set Cognition AI's `latest_round` to 'Series E funding' instead
+of the canonical 'Series E'. The amounts were safe (the 10% threshold
+rejected the older $2B/$48B figures) but the LABEL was corrupted.
+
+RULE: `latest_round` is always 'Series X' - the surrounding words
+('funding', 'round', 'extension', 'financing') are stripped. The regex
+is now `\b(Series\s+[A-H])\b`.
