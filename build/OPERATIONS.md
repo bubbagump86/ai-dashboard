@@ -238,3 +238,39 @@ rejected the older $2B/$48B figures) but the LABEL was corrupted.
 RULE: `latest_round` is always 'Series X' - the surrounding words
 ('funding', 'round', 'extension', 'financing') are stripped. The regex
 is now `\b(Series\s+[A-H])\b`.
+
+### A funding headline need not contain a raise verb (2026-12-16)
+
+Databricks' Dec 16, 2026 round - a closed $4B strategic round at a
+$236B post-money valuation led by TPG - was invisible to the refresh
+for two independent reasons:
+
+1. `is_funding_headline()` filtered the WSJ headline 'Exclusive |
+   Databricks Hits $236 Billion Valuation With New Investment - WSJ'
+   out BEFORE detection ran, because it had no raise verb.
+2. The headline 'Snowflake competitor Databricks reaches $236B
+   valuation with new $4B fundraising' matched no amount pattern,
+   because the amount is followed by a funding NOUN ('fundraising')
+   rather than a raise verb.
+
+FIX (two changes):
+
+1. `is_funding_headline()` now also returns True when a round
+   amount is followed by a funding word (fundrais*, investment(s),
+   raise(s), raised, round).
+2. A new amount pattern matches an amount IMMEDIATELY followed by a
+   funding word: '$4B fundraising', 'new $2B investment'. The funding
+   word is NON-CAPTURING so the pattern keeps the standard 3-group
+   layout (currency, number, unit) that `detect_funding_info`
+   inspects.
+
+NOTE: `detect_funding_info` branches on the number of capture groups
+(3 = currency+number+unit, 2 = number+unit). Never add a capturing
+group to these patterns without updating that branch.
+
+VERIFIED: Databricks' Dec 16 round was applied by hand after checking
+the Databricks press release and Reuters (both dated Wednesday
+Dec 16, 2026) - closed $4B at $236B post-money, TPG leading with
+Clearlake, J.P. Morgan Asset Management and T. Rowe Price co-leading;
+$8B revenue run-rate (+70% YoY); CEO Ali Ghodsi says the company
+will go public.

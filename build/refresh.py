@@ -268,6 +268,14 @@ FUNDING_PATTERNS = [
     (re.compile(r'(?:raise|raised|raises|secures|closes|nabs|lands|bags|raises?)\s*(\$|EUR|GBP|\u20ac|\u00a3)?\s*([\d.]+)\s*(billion|million|bn|b|m|euros?|pounds?)\b', re.I), 'amount'),
     # "$X billion/million raises" - amount before verb (tight gap, no 'valuation' in between)
     (re.compile(r'\$\s*([\d.]+)\s*(billion|million|bn|b|m)\b(?![^.]*\bvaluation\b)\s+(?:to|of|for|in|on)?\s*(?:a|an|the)?\s*(?:new\s+)?(raise|raised|raises|funding|round|investment|extension)\b', re.I), 'amount'),
+    # "$4B fundraising" - amount followed by a funding word rather
+    # than a raise verb. Catches "new $4B fundraising" (Databricks,
+    # 2026-12-16) and similar phrasings.
+    (re.compile(
+        r'(\$|EUR|GBP)?\s*([\d.]+)\s*(billion|million|bn|b|m|euros?|pounds?)\b'
+        r'\s+(?:new\s+|fresh\s+|another\s+|additional\s+)?'
+        r'(?:fundrais\w*|investments?|raises?|raised|rounds?)\b',
+        re.I), 'amount'),
     # "$300M Seed Round" / "$500M Series D" - amount followed by a round
     # name with an optional qualifier in between ("Seed", "Series D",
     # "Series D extension", "pre-seed").
@@ -804,6 +812,14 @@ def is_funding_headline(text):
         ])
         if not has_round_signal:
             return False
+
+    # A round amount next to a funding word ("new $4B fundraising",
+    # "$236 Billion Valuation With New Investment") IS a funding headline
+    # even without a raise verb. Without this, Databricks' Dec 16 round
+    # was filtered out before detection ever ran.
+    if re.search(r'\$\s*[\d.]+\s*(billion|million|bn|b|m)\b', text_l):
+        if re.search(r'\b(fundrais\w*|investment|investments|raise|raises|raised|round)\b', text_l):
+            return True
 
     # Weaker signals: requires both a "valuation" word AND a dollar amount
     has_valuation_word = 'valuation' in text_l or 'valued at' in text_l

@@ -159,6 +159,11 @@ OWN_RAISE_WITH_OTHERS_CASES = [
     # 'Series E' label on Cognition AI. The round NAME must be normalised
     # to 'Series X' regardless of the surrounding words.
     ('Cognition AI', 'Cognition AI raises $2B at $48B valuation in Series E funding round (NVDA:NASDAQ) - Seeking Alpha', 2e9),
+    # 2026-12-16: Databricks' '$4B fundraising' phrasing had no raise verb,
+    # so the amount matched nothing, and 'Hits $236 Billion Valuation With New'
+    # Investment' was filtered out by is_funding_headline() before detection
+    # ever ran. Both are now handled.
+    ('Databricks', 'Snowflake competitor Databricks reaches $236B valuation with new $4B fundraising', 4e9),
     ('OpenAI', 'OpenAI raises $3 billion at $10 billion valuation', 3e9),
     ('Cognition AI', 'Cognition AI raises $3B at $78B valuation', 3e9),
     ('Mistral AI', 'Mistral AI secures $600 million in new funding round', 600e6),
@@ -192,6 +197,15 @@ NAMED_MENTION_CASES = [
     ('Thinking Machine Labs', 'Thinking Machine Labs Raises $2 Billion at $12B Valuation', 2e9),
     ('Microsoft Research Asia (MSRA)', 'Microsoft Research Asia (MSRA) Raises $100M', 100e6),
     ('OpenMind Research Institute', 'OpenMind Research Institute Raises $60M', 60e6),
+]
+
+
+# The WSJ headline carries a VALUATION but no AMOUNT (the $4B figure came from a
+# different headline). It must still be recognised as a funding headline so the
+# valuation is not silently dropped.
+VALUATION_ONLY_CASES = [
+    ('Databricks', 'Exclusive | Databricks Hits $236 Billion Valuation With New Investment - WSJ', 236e9),
+    ('Databricks', 'Snowflake competitor Databricks reaches $236B valuation with new $4B fundraising', 236e9),
 ]
 
 
@@ -300,6 +314,19 @@ def main():
 
     print()
     print('=' * 72)
+    print('VALUATION-ONLY CASES (valuation must be detected without an amount)')
+    print('=' * 72)
+    for comp, headline, want_val in VALUATION_ONLY_CASES:
+        info = detect_funding_info(headline, comp)
+        got = (info or {}).get('valuation_usd')
+        if got is not None and abs(got - want_val) < 1:
+            print(f'  PASS  {comp:24s} val=${got/1e9:.0f}B')
+        else:
+            print(f'  FAIL  {comp:24s} expected ${want_val/1e9:.0f}B got {info}')
+            failures.append(('VALUATION-ONLY', headline, str(info)))
+
+    print()
+    print('=' * 72)
     print('REJECT CASES (guard must block)')
     print('=' * 72)
     for comp, headline in REJECT_CASES:
@@ -347,6 +374,7 @@ def main():
              + len(CLOSED_ROUND_CASES) + len(NO_MENTION_CASES)
              + len(THIRD_PARTY_BARE_LIST_CASES)
              + len(EUR_ROUND_CASES) + len(EUR_NOT_DOLLAR_CASES)
+             + len(VALUATION_ONLY_CASES)
              + len(OWN_RAISE_WITH_OTHERS_CASES)
              + len(NAMED_MENTION_CASES))
     print(f'ALL {total} CASES PASS')
