@@ -766,6 +766,27 @@ def is_funding_headline(text):
     if not text:
         return False
     text_l = text.lower()
+
+    # DEBT is not equity. A bank loan, credit facility or state-backed
+    # guarantee does not set a new valuation and issues no shares, so it
+    # must never move amount_usd / post_money_valuation_usd.
+    #
+    # Mistral Dec 15, 2026 EUR 229M Les Ulis compute financing (six-bank
+    # syndicate, EUR 114.5M French state guarantee) is the reference case:
+    # every outlet called it "funding", and detect_funding_info() happily
+    # parsed the EUR 229M as an equity amount. Only the accidental absence
+    # of a strong signal kept it out of the headline numbers.
+    #
+    # Rule: if the headline names a debt instrument, it is not a round.
+    debt_words = [
+        'debt', 'loan', 'borrowing', 'borrowed', 'bank debt',
+        'credit facility', 'credit line', 'bond issue',
+        'debenture', 'mortgage', 'state-backed', 'state backed',
+        'sovereign guarantee', 'strategic projects guarantee',
+    ]
+    if any(w in text_l for w in debt_words):
+        return False
+
     # Exclude non-funding contexts first
     excludes = ['lawsuit', 'sued', 'antitrust', 'settlement', 'verdict',
                 'merger',  # company mergers (not raising capital)

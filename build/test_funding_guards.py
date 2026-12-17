@@ -14,7 +14,8 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from refresh import detect_funding_info, is_unclosed_round_headline  # noqa: E402
+from refresh import (detect_funding_info, is_unclosed_round_headline,  # noqa: E402
+                   is_funding_headline)
 
 
 # --- Headlines that produced WRONG updates. Guard must reject them. ------
@@ -150,6 +151,24 @@ THIRD_PARTY_BARE_LIST_CASES = [
     ('Cohere', 'HIVE Digital Technologies secures $129 million loan for Cohere AI cluster - Yahoo Finance'),
 ]
 
+# 2026-12-17: DEBT is not equity. Mistral's Dec 15, 2026 EUR 229M
+# Les Ulis compute financing is a six-BANK LOAN with a EUR 114.5M French
+# state guarantee - no shares issued, no new valuation. Every outlet
+# called it 'funding' and detect_funding_info() parsed the EUR 229M as
+# an equity amount, so only an accidental signal miss kept it out of
+# the headline numbers. is_funding_headline() now rejects any headline
+# naming a debt instrument outright.
+DEBT_CASES = [
+    ('Mistral AI', 'Mistral AI secures €229m in state-backed debt funding - Data Center Dynamics'),
+    ('Mistral AI', 'Mistral AI secures €229M financing for Les Ulis computing capacity - Techerati'),
+    ('Mistral AI', 'France Backs €229M Loan For Mistral AI Computing Facility - Arise News'),
+    ('Mistral AI', 'Mistral AI Secures €229 Million in Funding With French State Support - www.journaldunet.com'),
+    ('Mistral AI', 'Mistral raises €229M in state-backed debt for AI compute near Paris'),
+    ('Mistral AI', 'Mistral AI borrows €229M to grow French compute at Les Ulis'),
+    ('Cohere', 'HIVE Digital secures $129 million loan for Cohere AI cluster'),
+]
+
+
 # ...but our OWN raise must still be detected, including when the
 # headline mentions other companies alongside us.
 OWN_RAISE_WITH_OTHERS_CASES = [
@@ -259,6 +278,19 @@ def main():
         else:
             print(f'  FAIL  {comp:24s} expected ${want_amt/1e6:.0f}M got {info}')
             failures.append(('NAMED-MENTION', headline, str(info)))
+
+    print()
+    print('=' * 72)
+    print('DEBT CASES (a loan is not an equity round)')
+    print('=' * 72)
+    for comp, headline in DEBT_CASES:
+        info = detect_funding_info(headline, comp)
+        if info is None or not is_funding_headline(headline):
+            print(f'  PASS  {comp:24s} {headline[:40]}')
+        else:
+            print(f'  FAIL  {comp:24s} {headline[:40]}')
+            print(f'        -> wrongly detected {info}')
+            failures.append(('DEBT', headline, str(info)))
 
     print()
     print('=' * 72)
@@ -376,6 +408,7 @@ def main():
              + len(EUR_ROUND_CASES) + len(EUR_NOT_DOLLAR_CASES)
              + len(VALUATION_ONLY_CASES)
              + len(OWN_RAISE_WITH_OTHERS_CASES)
+             + len(DEBT_CASES)
              + len(NAMED_MENTION_CASES))
     print(f'ALL {total} CASES PASS')
     return 0

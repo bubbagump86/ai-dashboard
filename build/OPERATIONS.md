@@ -274,3 +274,40 @@ Dec 16, 2026) - closed $4B at $236B post-money, TPG leading with
 Clearlake, J.P. Morgan Asset Management and T. Rowe Price co-leading;
 $8B revenue run-rate (+70% YoY); CEO Ali Ghodsi says the company
 will go public.
+
+### Debt is not equity (2026-12-17)
+
+Mistral's Dec 15, 2026 EUR 229M financing for its Les Ulis compute
+facility (south of Paris) is a SIX-BANK LOAN with a EUR 114.5M
+French state guarantee through Bpifrance Assurance Export - the
+first AI compute deal financed under the Garantie des Projets
+Strategiques. No shares are issued and no new valuation is set, so
+it is NOT an equity round.
+
+The problem: every outlet called it 'funding' ('Mistral AI secures
+EUR 229M financing', 'Secures EUR 229 Million in Funding With French
+State Support'), and `detect_funding_info()` happily parsed the
+EUR 229M as an equity amount (EUR 229M at the 1.16 FX rate =
+$265.6M). It was kept out of the headline numbers only by an
+ACCIDENTAL signal miss - none of those headlines happened to match
+a strong funding pattern.
+
+That is a latent trap: `detect_funding_info()` on its own would
+have written a bogus EUR 229M round into Mistral's `amount_usd`,
+corrupting a company whose real last round was the Sept 8, 2026
+EUR 3B Series D.
+
+FIX: `is_funding_headline()` now rejects any headline naming a
+debt instrument (debt, loan, borrowing, credit facility, credit
+line, bond issue, debenture, mortgage, state-backed, sovereign
+guarantee, strategic projects guarantee). The guard is checked
+BEFORE the amount is ever parsed.
+
+NOTE: this is deliberately a headline-level veto, not an
+amount-level one. A future equity round that merely mentions debt
+('X raises $500M after repaying its loan') would also be vetoed -
+that is the safe direction to err, since a false positive rewrites
+the headline numbers and a false negative only delays an update.
+
+VERIFIED against Reuters (Dec 15), Dealroom, The Next Web, Journal
+du Net, Data Center Dynamics, Techerati, Linklaters and Gide.
