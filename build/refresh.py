@@ -520,6 +520,93 @@ def _company_mention_patterns(name):
     return pats
 
 
+# Capitalised words that are NOT company names. A headline like
+# 'Cohere peer raises $100M Series B' contains 'Series', which is
+# capitalised but is a round label, not a company.
+_NOT_COMPANY_NAMES = {
+    "the", "a", "an", "and", "or", "but", "if", "of", "in", "on", "at", "to", "for", "with", "by", "from", "as", "is", "are", "was", "were", "be", "been", "has", "have", "had", "will", "would", "can", "could", "may", "might", "must", "shall", "should", "it", "its", "this", "that", "these", "those", "they", "we", "you", "he", "she", "his", "her", "their", "our", "your", "my", "after", "before", "over", "under", "new", "now", "how", "why", "what", "when", "where", "series", "round", "funding", "investment", "investments", "billion", "million", "trillion", "ipo", "ai", "llm", "us", "u", "eu", "uk", "inc", "corp", "ltd", "llc", "plc", "co", "company", "startup", "lab", "labs", "group", "says", "said", "reports", "reported", "announces", "announced", "closes", "closed", "raises", "raised", "secures", "secured", "hits", "hit", "reaches", "reach", "lands", "landed", "nabs", "bags", "climbs", "surges", "jumps", "rises", "soars", "commands", "wins", "banks", "scores", "posts", "files", "exclusive", "update", "breaking", "analysis", "opinion", "review", "pre-ipo", "post-ipo"
+}
+
+def _is_proper_noun_in(word, orig_text):
+    """True when `word` appears in orig_text as a Capitalised name.
+
+    Company names are proper nouns, but the casing of the rest of the
+    name may differ from the lowercased headline word: 'OpenAI' vs
+    'openai'. So match case-insensitively and require the first
+    letter to be capital in the ORIGINAL text.
+    """
+    for m in re.finditer(r'(?<![A-Za-z0-9])' + re.escape(word) +
+                         r'(?![A-Za-z0-9])', orig_text, re.I):
+        if m.group(0)[:1].isupper():
+            return True
+    return False
+
+_ROUND_VERBS = [
+    'raises', 'raised', 'secures', 'secured', 'closes', 'closed', 'lands',
+    'landed', 'nabs', 'bags', 'reaches', 'reach', 'hits', 'hit', 'climbs',
+    'surges', 'jumps', 'rises', 'soars', 'commands', 'wins', 'banks',
+    'announces', 'unveils', 'launches', 'scores', 'posts', 'banks',
+]
+
+
+def _round_verb_follows_company(t, toks, full_text, orig_text):
+    """True when a round-ish verb sits immediately after our company name.
+
+    Used by the modifier guard to decide who the round belongs to.
+    'Snowflake competitor Databricks reaches $236B' -> the verb
+    'reaches' follows 'Databricks', not 'Snowflake'.
+    'Databricks rival overtakes Snowflake as $4B raise closes' -> the
+    subject is Databricks (before the modifier), not Snowflake.
+    """
+    # Positions of our own name in the lowercased text.
+    us_positions = []
+    for tok in toks:
+        for m in re.finditer(r'(?<![a-z0-9])' + re.escape(tok) + r'(?![a-z0-9])', t):
+            us_positions.append(m.start())
+    if not us_positions:
+        return False
+
+    # Positions of OTHER capitalised names. Work on the ORIGINAL text so
+    # capitalisation is meaningful, then map to the lowercase offsets
+    # (both strings have the same length because .lower() preserves
+    # length for every character we care about).
+    other_positions = []
+    for m in re.finditer(r'\b([A-Z][A-Za-z0-9.&-]{2,})\b', orig_text):
+        if m.group(1).lower() in toks:
+            continue
+        other_positions.append(m.start())
+
+    best_ours = None
+    best_other = None
+    for m in re.finditer(r'\b(' + '|'.join(_ROUND_VERBS) + r')\b', t):
+        vidx = m.start()
+        prev_us = [p for p in us_positions if p < vidx]
+        prev_other = [p for p in other_positions if p < vidx]
+        du = (vidx - prev_us[-1]) if prev_us else 10 ** 6
+        do = (vidx - prev_other[-1]) if prev_other else 10 ** 6
+        # Tight window: the verb must IMMEDIATELY follow the name.
+        # 'Snowflake competitor Databricks reaches $236B' ->
+        # 'reaches' is 11 chars after 'Databricks'. But 'Databricks rival
+        # overtakes Snowflake as $4B raise closes' -> 'closes' is 23
+        # chars after 'Snowflake' and is NOT attached to it.
+        if du <= 15 and (best_ours is None or du < best_ours):
+            best_ours = du
+        if do <= 15 and (best_other is None or do < best_other):
+            best_other = do
+    if best_ours is None:
+        return False
+    if best_other is None:
+        return True
+    return best_ours <= best_other
+
+
+def _company_mention_patterns_for(toks):
+    pats = []
+    for tok in toks:
+        pats.append(r'(?<![a-z0-9])' + re.escape(tok) + r'(?![a-z0-9])')
+    return pats
+
+
 def _money_belongs_to_someone_else(text, company_name):
     """True when the dollar figure in `text` clearly belongs to a party
     other than `company_name`.
@@ -530,6 +617,7 @@ def _money_belongs_to_someone_else(text, company_name):
       * "AIUC Raises $40M Series A ... Signs Cursor, Lovable, Harvey and ElevenLabs"
     """
     t = text.lower()
+    orig_text = text  # original casing, to spot proper-noun company names
     toks = _company_token_variants(company_name)
     if not toks:
         return False
@@ -544,6 +632,145 @@ def _money_belongs_to_someone_else(text, company_name):
     if not positions:
         return False
     first = min(positions)
+
+    # 0) MODIFIER pattern: our company appears in a phrase that DESCRIBES
+    #    another company ('Snowflake competitor Databricks reaches $236B
+    #    valuation with new $4B fundraising').
+    #
+    #    Production incident (2026-12-18): this headline carries Databricks'
+    #    real Dec 16 round, and Snowflake is named only as the yardstick
+    #    ('Snowflake competitor'). The detector read $4B / $236B as a
+    #    SNOWFLAKE round and overwrote Snowflake's public-company record
+    #    with a private company's valuation - corrupting both the company
+    #    and the combined-valuation total.
+    #
+    #    The pre-existing third-party rule could not catch this: it keys on
+    #    a raise verb IMMEDIATELY followed by a dollar sign ('raises $'),
+    #    and this headline has no raise verb at all.
+    #
+    #    Rule: if our company name is immediately followed by a noun that
+    #    marks it as a REFERENCE to another company rather than the actor
+    #    ('competitor', 'rival', 'peer', 'alternative to', 'vs', 'versus',
+    #    'counterpart'), the round belongs to the other company.
+    modifier_markers = [
+        'competitor', 'competitors', 'rival', 'rivals', 'peer', 'peers',
+        'alternative to', 'versus', 'vs', 'counterpart', 'contender',
+        'upstart', 'challenger', 'unlike', 'compared to',
+    ]
+
+    # A modifier ('competitor', 'rival', ...) only makes the round
+    # someone else's if a SECOND company is named in the headline.
+    # The modifier attaches to the REFERENCE company (the one being
+    # characterised); the round belongs to the other company.
+    #
+    #   'Snowflake competitor Databricks reaches $236B valuation'
+    #       reference = Snowflake, actor = Databricks
+    #   'Databricks rival overtakes Snowflake'
+    #       reference = Databricks, actor = Snowflake
+    #   'Cohere peer raises $100M Series B'
+    #       no second company -> the round is Cohere's own.
+    #
+    # Find the second company by looking for a PROPER NOUN (company
+    # names are capitalised in the original headline) on the opposite
+    # side of the modifier from our own name.
+    for mk in modifier_markers:
+        pat = r'(?<![a-z0-9])' + re.escape(mk) + r'(?![a-z0-9])'
+        for m in re.finditer(pat, t):
+            midx = m.start()
+            pre = t[:midx].split()
+            post = t[m.end():].split()
+            # A post-positive modifier ('X competitor', 'X rival')
+            # attaches to the name BEFORE it; that name is the ACTOR
+            # doing the raising, and the name after it is the
+            # yardstick. A pre-positive phrase ('versus Y', 'unlike Y')
+            # attaches to the name AFTER it.
+            if mk in ('alternative to', 'versus', 'vs', 'compared to',
+                     'unlike'):
+                owner_words = post
+                other_words = pre
+            else:
+                owner_words = pre
+                other_words = post
+
+            # The OWNER is the company the modifier describes - it is
+            # the one doing the raising.
+            owner = ''
+            for w in owner_words:
+                w = w.strip(',.;:')
+                if not w:
+                    continue
+                if w in toks:
+                    owner = w
+                    break
+                cap = w.capitalize()
+                if (len(w) > 1
+                        and w not in _NOT_COMPANY_NAMES
+                        and _is_proper_noun_in(w, orig_text)):
+                    owner = w
+                    break
+            if not owner:
+                # No company named for the modifier to attach to.
+                continue
+            if owner not in toks:
+                # The modifier describes ANOTHER company. We are only
+                # the yardstick UNLESS we are the one the round verb
+                # attaches to.
+                #
+                # 'Snowflake competitor Databricks reaches $236B' ->
+                # the verb 'reaches' follows Databricks, so Databricks
+                # is the actor and Snowflake is the yardstick. When we
+                # ARE Databricks the round is ours.
+                if _round_verb_follows_company(t, toks, t, orig_text):
+                    continue
+                # But only if a second company is actually named;
+                # 'Cohere peer raises $100M Series B' has no other
+                # company and the round is Cohere's.
+                other = ''
+                for w in other_words:
+                    w = w.strip(',.;:')
+                    if not w:
+                        continue
+                    if w in toks:
+                        other = w
+                        break
+                    cap = w.capitalize()
+                    if (len(w) > 1
+                            and w not in _NOT_COMPANY_NAMES
+                            and _is_proper_noun_in(w, orig_text)):
+                        other = w
+                        break
+                if other and other != owner:
+                    return True
+                continue
+            # owner == us: we are the company the modifier describes.
+            # If a round verb attaches to OUR name, the round is ours
+            # regardless of the comparison.
+            #   'Cohere peer raises $100M Series B' -> 'raises' follows
+            #   Cohere -> our round.
+            #   'Anthropic rival OpenAI raises $10B' -> 'raises' follows
+            #   OpenAI, not Anthropic -> OpenAI's round.
+            if _round_verb_follows_company(t, toks, t, orig_text):
+                continue
+            # Otherwise the other side names a company and we are the
+            # yardstick: the round is theirs.
+            other = ''
+            for w in other_words:
+                w = w.strip(',.;:')
+                if not w:
+                    continue
+                if w in toks:
+                    other = w
+                    break
+                cap = w.capitalize()
+                if (len(w) > 1
+                        and w not in _NOT_COMPANY_NAMES
+                        and _is_proper_noun_in(w, orig_text)):
+                    other = w
+                    break
+            if other and other != owner:
+                return True
+            continue
+
 
     # 1) Acquisition language: someone is buying OUR company. The money is
     #    the buyer's price, not our raise.

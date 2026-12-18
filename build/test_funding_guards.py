@@ -151,6 +151,35 @@ THIRD_PARTY_BARE_LIST_CASES = [
     ('Cohere', 'HIVE Digital Technologies secures $129 million loan for Cohere AI cluster - Yahoo Finance'),
 ]
 
+# 2026-12-18: our company named as a MODIFIER of someone else's round.
+# 'Snowflake competitor Databricks reaches $236B valuation with new $4B
+# fundraising' carries Databricks' real Dec 16 round. Snowflake is named
+# only as the yardstick ('competitor'), yet the detector read $4B / $236B
+# as a SNOWFLAKE round and overwrote Snowflake's public-company record with
+# a private company's valuation. The old third-party rule could not catch
+# it: it keys on a raise verb immediately followed by a dollar sign
+# ('raises $'), and this headline has no raise verb at all.
+MODIFIER_THIRD_PARTY_CASES = [
+    ('Snowflake', 'Snowflake competitor Databricks reaches $236B valuation with new $4B fundraising'),
+    ('Snowflake', 'Databricks rival overtakes Snowflake as $4B raise closes'),
+    ('OpenAI', 'OpenAI competitor Anthropic reaches $200B valuation with new $10B fundraising'),
+    ('Anthropic', 'Anthropic rival OpenAI raises $10B at $200B valuation'),
+    ('Anthropic', 'OpenAI versus Anthropic: OpenAI raises $30B at $300B'),
+]
+
+
+# The flip side: a modifier must NOT block our OWN round. 'Cohere peer
+# raises $100M Series B' names no second company - 'peer' is loose
+# wording and the round is Cohere's. Same for 'Snowflake competitor?
+# No - Snowflake raises $2B'.
+MODIFIER_OWN_ROUND_CASES = [
+    ('Cohere', 'Cohere peer raises $100M Series B'),
+    ('Snowflake', 'Snowflake competitor? No - Snowflake raises $2B'),
+    ('Databricks', 'Databricks raises $4 billion'),
+    ('Snowflake', 'Snowflake raises $1B at $50B valuation'),
+]
+
+
 # 2026-12-17: DEBT is not equity. Mistral's Dec 15, 2026 EUR 229M
 # Les Ulis compute financing is a six-BANK LOAN with a EUR 114.5M French
 # state guarantee - no shares issued, no new valuation. Every outlet
@@ -278,6 +307,32 @@ def main():
         else:
             print(f'  FAIL  {comp:24s} expected ${want_amt/1e6:.0f}M got {info}')
             failures.append(('NAMED-MENTION', headline, str(info)))
+
+    print()
+    print('=' * 72)
+    print('MODIFIER THIRD-PARTY CASES (our name is only a reference)')
+    print('=' * 72)
+    for comp, headline in MODIFIER_THIRD_PARTY_CASES:
+        info = detect_funding_info(headline, comp)
+        if info is None:
+            print(f'  PASS  {comp:24s} {headline[:40]}')
+        else:
+            print(f'  FAIL  {comp:24s} {headline[:40]}')
+            print(f'        -> wrongly detected {info}')
+            failures.append(('MODIFIER', headline, str(info)))
+
+    print()
+    print('=' * 72)
+    print('MODIFIER OWN-ROUND CASES (a modifier must not block our raise)')
+    print('=' * 72)
+    for comp, headline in MODIFIER_OWN_ROUND_CASES:
+        info = detect_funding_info(headline, comp)
+        if info is not None and info.get('amount_usd'):
+            print(f'  PASS  {comp:24s} amt=${info["amount_usd"]/1e6:.0f}M')
+        else:
+            print(f'  FAIL  {comp:24s} {headline[:40]}')
+            print(f'        -> missed the round (got {info})')
+            failures.append(('MODIFIER-OWN', headline, str(info)))
 
     print()
     print('=' * 72)
@@ -409,6 +464,8 @@ def main():
              + len(VALUATION_ONLY_CASES)
              + len(OWN_RAISE_WITH_OTHERS_CASES)
              + len(DEBT_CASES)
+             + len(MODIFIER_THIRD_PARTY_CASES)
+             + len(MODIFIER_OWN_ROUND_CASES)
              + len(NAMED_MENTION_CASES))
     print(f'ALL {total} CASES PASS')
     return 0

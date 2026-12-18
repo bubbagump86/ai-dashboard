@@ -311,3 +311,65 @@ the headline numbers and a false negative only delays an update.
 
 VERIFIED against Reuters (Dec 15), Dealroom, The Next Web, Journal
 du Net, Data Center Dynamics, Techerati, Linklaters and Gide.
+
+### A MODIFIER can make our name a mere yardstick (2026-12-18)
+
+'Snowflake competitor Databricks reaches $236B valuation with new $4B
+fundraising' carries Databricks' real Dec 16 round. Snowflake is named
+only as the yardstick ('Snowflake competitor'). The detector read $4B /
+$236B as a SNOWFLAKE round and OVERWROTE Snowflake's public-company
+record with a private company's valuation:
+
+    Snowflake.amount_usd:              None      -> $4B
+    Snowflake.post_money_valuation_usd: $100.57B -> $236B
+
+That also inflated the dashboard's combined-valuation total. It was
+caught in the same refresh run, before anything was pushed.
+
+WHY THE EXISTING GUARD MISSED IT: the third-party rule keys on a
+raise verb IMMEDIATELY followed by a dollar sign ('raises $',
+'secures $'). This headline has no raise verb at all - the amount is
+followed by the noun 'fundraising' - so the rule never fired.
+
+FIX: `is_funding_headline()` was extended on 2026-12-16 to accept a
+round amount followed by a funding word, which made this headline
+DETECTABLE - and therefore able to corrupt a record.
+
+The third-party guard now understands the MODIFIER pattern. A
+modifier ('competitor', 'rival', 'peer', 'versus', ...) attaches to
+the REFERENCE company (the one being characterised); the ROUND
+belongs to the other company:
+
+    'Snowflake competitor Databricks reaches $236B'
+        modifier attaches to Snowflake -> Snowflake is the yardstick
+        -> the round is Databricks'. Block Snowflake.
+    'Databricks rival overtakes Snowflake'
+        modifier attaches to Databricks -> Databricks is the subject
+        -> the round is Databricks'. Block Snowflake.
+    'Cohere peer raises $100M Series B'
+        no SECOND company is named -> 'peer' is loose wording and
+        the round is Cohere's. Do NOT block.
+
+IMPLEMENTATION NOTES:
+
+* The actor is decided by TWO signals: which company the modifier
+  attaches to, and which company a round verb ('raises', 'reaches',
+  'closes', ...) immediately follows. The verb window is tight (15
+  chars) - 'Databricks rival overtakes Snowflake as $4B raise closes'
+  has 'closes' 23 chars after Snowflake, and it is NOT attached to
+  Snowflake.
+* A company name in the headline may be capitalised differently from
+  the lowercased text ('OpenAI' vs 'openai'), so the proper-noun
+  check matches case-insensitively and only requires the first
+  letter to be capital in the ORIGINAL headline.
+* `_NOT_COMPANY_NAMES` lists capitalised words that are not company
+  names ('Series', 'Round', 'Exclusive', 'Updates', ...). Without it
+  'Cohere peer raises $100M Series B' saw 'Series' as a company.
+
+CAUTION: this guard is deliberately conservative in the SAFE
+direction. A headline where OUR name is the subject and the modifier
+just adds noise ('Snowflake competitor? No - Snowflake raises $2B')
+is still detected, because the round verb attaches to us.
+
+VERIFIED: the guard suite grew 95 -> 104 cases, and Snowflake's
+record was restored from the previous commit before publishing.

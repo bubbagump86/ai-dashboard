@@ -1,6 +1,6 @@
 {
-  "last_updated": "2026-12-17T23:02:52+00:00",
-  "as_of_date": "2026-12-17",
+  "last_updated": "2026-12-18T23:08:52+00:00",
+  "as_of_date": "2026-12-18",
   "companies_tracked": 40,
   "categories": 10,
   "news_items": 365,
@@ -19,10 +19,10 @@
     "note": "sum of arr_usd; only disclosed companies included"
   },
   "combined_valuation": {
-    "total_usd": 2894583976000,
+    "total_usd": 2899271682000,
     "private_post_money_usd": 2635420000000,
     "private_count": 24,
-    "public_market_cap_usd": 259163976000,
+    "public_market_cap_usd": 263851682000,
     "public_count": 4,
     "note": "private = post_money_valuation_usd; public = current_market_cap_usd"
   }
